@@ -1,0 +1,340 @@
+---
+title: "Homework 1 Julia"
+author: "Julia Belovolova"
+date: "`r Sys.Date()`"
+output:
+  word_document: default
+  pdf_document: default
+  html_document:
+    df_print: paged
+---
+
+install.packages('network')
+install.packages('sna')
+suppressPackageStartupMessages(library(sna))
+suppressPackageStartupMessages(library(network))
+load("./trade.Rdata")
+
+###Basic network statistics
+dim(food) #there are 24 rows and columns in the table, (not yet the network)
+diag(food) <- 0 #not useful,because there are already zeros on the diag
+food <-as.network(as.matrix(food), directed=TRUE) # creating network
+names(food) # names of network components
+network.size(food) #в сети 24 узла
+set.vertex.attribute(food, 'GNP', trade.att[,2]) #assignin attribute GNP from trade.att
+set.vertex.attribute(food, 'POP_GROWTH', trade.att[,1]) #assignin attribute POP_GROWTH from trade.att
+summary(food) #looking at basic stats
+matrix.type = which.matrix.type(food) #adjacency type
+###Analysis of dyads and tryads
+network.dyadcount(food) #number of dyads
+dyad.census(food) #type of dyads and their number
+network.edgecount(food) # number of ties
+network.density(food) # density of the whole network
+triad.census(food) # types of triads and quantity according to type
+
+
+#Statistics for individual elements (nodes)
+
+##Geodesic distances - the closest path from one node to another
+geo.dist<-geodist(food)
+class(geo.dist) # it's a list
+summary(geo.dist)
+
+
+
+summary(geo.dist$counts)
+summary(geo.dist$gdist)
+
+summary(geo.dist$counts[,5]) # data for a specific node
+summary(geo.dist$counts[2,])
+
+#Centrality
+
+##Degree centrality
+install.packages("intergraph")
+suppressPackageStartupMessages(library(intergraph))
+food<-as.network(as.matrix(food))
+food.graph<-asIgraph(food)
+class(food.graph)
+suppressPackageStartupMessages(library(igraph))
+mean_distance(food.graph, directed = TRUE, unconnected = FALSE) #First method
+average.path.length(food.graph) #Second method
+indegree <- degree(food.graph, mode="in")
+outdegree<-degree(food.graph, mode="out")
+total<-degree(food.graph, mode="total")
+indegree #number of ingoing ties
+outdegree #number of outgoing ties
+
+##Betweenness, closeness, eigenvector
+#Betweenness
+
+between<-betweenness(food.graph)
+between
+
+#Closeness
+close<-closeness(food.graph, mode="in") #For out-closeness, mode will be mode="out." 
+close
+
+#Eigenvector centrality
+ecentV<-evcent(food.graph)
+eigen<-ecentV$vector
+eigen
+
+###Constructing a table
+
+node <- colnames(trade.all)
+table<-data.frame(node, indegree, outdegree, between, close, eigen) 
+#Change the header names
+names(table)<-c("Country","Indegree","Outdegree","Betweenness","Closeness","Eigenvector")
+
+suppressPackageStartupMessages(library(knitr))
+kable(table, digits=3, caption = "Worldwide trade between countries data' Network Centralities")
+
+
+### Now let's consider basic network measures and characteristics
+
+detach(package:igraph)
+suppressPackageStartupMessages(library(sna))
+food <-as.network(as.matrix(food))
+
+### Lets estimate the basic network statistics
+
+##Transitivity
+gtrans(food, measure='weak') # transitivity
+
+##Reciprocity
+dyadic <- grecip(food, measure = 'dyadic')  #the proportion of symmetrical dyads
+dyadic
+dyadic.nonnull <- grecip(food, measure = 'dyadic.nonnull') #returns the proportion of mutually reciprocal not zero dyads
+dyadic.nonnull
+edgewise <- grecip(food, measure = 'edgewise') #number of reciprocal ties
+edgewise
+correlation <- grecip(food, measure = 'correlation') #returns the correlation between within-dyad edge values
+correlation
+
+
+###Constructing plots with the use of sna package
+#network package is working
+detach(package:intergraph)
+detach(package:igraph)
+suppressPackageStartupMessages(library(sna))
+suppressPackageStartupMessages(library(network))
+GNP = trade.att[,2] #creating another dataset for GNP
+
+GNP[is.na(GNP)] = 0 #repkacing NAs with 0
+
+
+par(mar=c(0,0,0,0)) 
+plot(food) #there is no data on the plot yet
+
+install.packages("RColorBrewer") # downloading the package with extensive palettes
+library(RColorBrewer) 
+display.brewer.pal(12, 'Paired') #watching palettes
+col1 <- brewer.pal(8, 'Set2') #creating variables with color palette
+col2 <- brewer.pal(12, 'Paired')
+colors <- ifelse(trade.att$POP_GROWTH < 2.3, col2[5], col2[6]) 
+# writing the limitations for attribute POP_GROWTH, so that countries with the higher GNP could appear bigger and those with less GNP - more pale (GNP < 2.3)
+
+par(mar=c(0,0,0,0)) #setting dimensions
+plot(food, vertex.cex=(get.vertex.attribute(food, 'GNP')/ 1.2), #setting nodes size
+     displaylabels=TRUE,
+     label.cex=.8, edge.col = col1[2], label.pos = 5, label.col = "black",
+     vertex.col = colors,
+     coord=plot(food))
+
+### Also i decided to download another package for network vizualization to try to tune the plot mapping parameters by myself not relying only on seminar materials
+##I have found the following packages:
+
+install.packages("GGally")
+library(GGally)
+library(ggplot2)
+
+ggnet2(network(food, directed = TRUE), arrow.gap = 0.04, arrow.size = 2.5, node.size = 8, edge.size = 0.1, color = "COUNTRIES", palette = "Set2", label = TRUE, label.color = "black", size = 2,label.size = 3.5)
+## It turned out more comprehensive, because there is an arrow gap, edges look clearer. But I did not come up with the idea how to set conditions for attributes
+
+#Source: https://briatte.github.io/ggnet/
+
+
+### Let's run identical analysis with another package igraph
+
+detach(package:sna)
+
+detach(package:network)
+library(igraph)
+
+food <- as.matrix(food)
+food_graph <- graph.adjacency(food,
+    mode=c("directed"),
+    weighted=NULL,
+    diag=FALSE)
+color1 <- brewer.pal(8, 'Set2')
+color2 <- brewer.pal(12, 'Paired')
+
+#plot(food_graph)
+par(mar=c(0,0,0,0))
+plot(food_graph,
+    displaylabels = TRUE,
+    layout=layout_with_kk,
+    vertex.size= 8,
+    edge.arrow.size = .2,
+    vertex.label.cex = .5,
+    vertex.color = color2[9],
+    edge.color = color1[1],
+    vertex.shape = 'circle',
+    vertex.label.dist = 1.3,
+    vertex.label.color = "black")
+```
+save(food, file='tradeNets.Rdata')
+
+```
+###Now let's construct the plots for basic network measures
+##Source: https://rpubs.com/pjmurphy/igraphCentrality
+
+##The detailed review of these graphs you can find in the main word document
+
+##Degree
+plot.igraph(food_graph, 
+    vertex.size=degree(food_graph), 
+    main="Degree", edge.arrow.size = .2,
+    vertex.label.cex = .5,
+    vertex.color = color2[9],
+    edge.color = color1[2],
+    vertex.shape = 'circle',
+    vertex.label.dist = 1.3,
+    vertex.label.color = "black")
+    
+##Indegree centrality       
+plot.igraph(food_graph,
+    vertex.size=degree(food_graph, mode="in"), 
+    main="Indegree", edge.arrow.size = .2,
+    vertex.label.cex = .5,
+    vertex.color = color2[7],
+    edge.color = color1[3],
+    vertex.shape = 'circle',
+    vertex.label.dist = 1.3,
+    vertex.label.color = "black")
+
+##Outdegree centrality
+plot.igraph(food_graph, 
+    vertex.size=degree(food_graph, mode="out"), 
+    main="Outdegree",
+    edge.arrow.size = .2,
+    vertex.label.cex = .5,
+    vertex.color = color2[4],
+    edge.color = color1[5],
+    vertex.shape = 'circle',
+    vertex.label.dist = 1.3,
+    vertex.label.color = "black")
+
+##Closeness
+plot.igraph(food_graph, 
+    vertex.size=closeness(food_graph)*1000,    # Rescaled by multiplying by 1000
+    main="Closeness (X 1000)",
+    edge.arrow.size = .2,
+    vertex.label.cex = .5,
+    vertex.color = color2[9],
+    edge.color = color1[1],
+    vertex.shape = 'circle',
+    vertex.label.dist = 1.3,
+    vertex.label.color = "black")
+
+##Betweenness
+plot.igraph(food_graph,
+    vertex.size=betweenness(food_graph)*0.25,    # Rescaled by multiplying by 25
+    main="Betweenness",
+    edge.arrow.size = .2,
+    vertex.label.cex = .5,
+    vertex.color = color2[9],
+    edge.color = color1[1],
+    vertex.shape = 'circle',
+    vertex.label.dist = 1.3,
+    vertex.label.color = "black")
+    
+    
+###Community detection
+
+food_igraph <- graph_from_adjacency_matrix(as.matrix(food), mode ="directed")
+detach(package:igraph) 
+suppressPackageStartupMessages(library(sna))
+suppressPackageStartupMessages(library(network))
+food <-as.network(as.matrix(food), directed=TRUE)
+##FIRST OPTION - cores method
+suppressPackageStartupMessages(library(RColorBrewer))
+col1 <- brewer.pal(9, 'Set1')
+cores1 <- kcores(food, mode = "digraph")
+colors1 <- ifelse(as.numeric(cores1)==20, col1[1], 
+                  ifelse(as.numeric(cores1)==18, col1[2], 
+                         ifelse(as.numeric(cores1)==16, col1[3],
+                                ifelse(as.numeric(cores1)==11,
+                                       col1[4],col1[5]))))
+par(mar = c(0,0,0,0))                         
+plot(food, displaylabels = TRUE, vertex.col = colors1,
+edge.col = color1[4],
+vertex.cex = 2, mode="fruchtermanreingold")
+cores1
+##SECOND OPTION
+cores2 <- kcores(food, mode = "graph")
+cores2
+colors2 <- ifelse(as.numeric(cores2)==14, col1[1], 
+                  ifelse(as.numeric(cores2)==12, col1[2], 
+                         ifelse(as.numeric(cores2)==8, col1[3],
+                                ifelse(as.numeric(cores2)==7,
+                                       col1[4],col1[5]))))
+plot(food, vertex.col = colors2, displaylabels = TRUE, vertex.cex = 2, mode="fruchtermanreingold",
+edge.col = color2[5])
+
+###Cliques and Complete Subnetworks
+detach(package:sna)
+suppressPackageStartupMessages(library(igraph))
+
+food_igraph <- graph_from_adjacency_matrix(as.matrix(food), 
+                                             mode = "directed")
+maximal.cliques(food_igraph)
+maximal.cliques(food_igraph, min = 11, max = 12) # maximal cliques of sizes 4 and 5
+largest <-  largest.cliques(food_igraph) #choose the max clique
+op <-  par(mfrow = c(1,2)) # making 2 columns
+labels <-  rep(0, vcount(food_igraph)) #assign labels
+labels[largest[[1]]] <-  2 
+par(mar=c(0,0,0,0))
+plot(food_igraph, 
+     displaylables = TRUE,
+     vertex.color = labels,
+     edge.arrow.size = 0.2,
+     edge.width = 0.5,
+     vertex.label.cex = 0.5,
+     vertex.label.color = "black") 
+labels = rep(0, vcount(food_igraph)) 
+labels[largest[[2]]] = 2 
+plot(food_igraph, vertex.color = labels,
+     edge.arrow.size = 0.2, 
+     edge.width = 0.5,
+     vertex.label.cex = 0.5,
+     vertex.label.color = "black")
+
+par(op)
+
+#Community detection
+
+detach(package:sna)
+install.packages("igraph")
+suppressPackageStartupMessages(library(igraph))
+
+oc <- optimal.community(food_igraph)
+par(mar = c(0,0,0,0))
+plot(oc, food_igraph, displaylables = TRUE, edge.arrow.size = 0.2, 
+     edge.width = 0.5,
+     vertex.label.cex = 0.5,
+     vertex.label.color = "black")
+     
+sp <- spinglass.community(food_igraph)
+plot(sp, food_igraph,displaylables = TRUE, edge.arrow.size = 0.2, 
+     edge.width = 0.5,
+     vertex.label.cex = 0.5,
+     vertex.label.color = "black")
+modularity(oc)
+wp <- walktrap.community(food_igraph)
+plot(sp, food_igraph,displaylables = TRUE, edge.arrow.size = 0.2, 
+     edge.width = 0.5,
+     vertex.label.cex = 0.5,
+     vertex.label.color = "black")
+getwd()
